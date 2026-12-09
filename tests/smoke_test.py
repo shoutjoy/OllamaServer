@@ -1,5 +1,10 @@
 """Real Tk widgets with a fake Ollama transport; no downloads or server changes."""
 import time
+import sys
+from pathlib import Path
+
+# Support direct execution from the tests directory.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from unittest.mock import patch
 from app import App
 from installer_download import DownloadCancelled
@@ -19,8 +24,8 @@ def stream(path, data, cancel=None):
 
 
 with patch('app.Client.get', side_effect=get), patch('app.Client.stream', side_effect=stream), \
-     patch('app.search_models', return_value=[('test', 'Test model')]), \
-     patch('app.fetch_tags', return_value=['1b']), patch('app.App.select_model'), \
+     patch('app.search_catalog', return_value=[('test', 'Test model')]), \
+     patch('app.fetch_tag_models', return_value=[('test:1b', 'Test model 1GB')]), patch('app.App.select_model'), \
      patch('app.App.load_startup_model'), patch('app.App.start_bridge'):
     app = App()
     from tkinter import ttk
@@ -90,13 +95,15 @@ with patch('app.Client.get', side_effect=get), patch('app.Client.stream', side_e
     app.results.selection_set(app.results.get_children()[0])
     app.update()
     settle()
+    app.results.selection_set(app.results.get_children()[0])
+    app.update()
     app.tags.set('1b')
     app.pick_tag()
     assert app.target.get() == 'test:1b'
     import tkinter as tk
     from tkinter.scrolledtext import ScrolledText
     description = '긴 모델 설명 / 크기 / 정보 ' * 200
-    app.results.item(app.results.selection()[0], values=('test', 'FIT', description))
+    app.results.item(app.results.selection()[0], values=('test:1b', 'FIT', description))
     app.show_model_details()
     app.update()
     detail = [w for w in app.winfo_children() if isinstance(w, tk.Toplevel)][-1]
@@ -109,7 +116,7 @@ with patch('app.Client.get', side_effect=get), patch('app.Client.stream', side_e
     assert body.cget('wrap') == 'word'
     with patch('app.webbrowser.open') as opener:
         app.open_model_site()
-        opener.assert_called_once_with('https://ollama.com/library/test')
+        opener.assert_called_once_with('https://ollama.com/library/test:1b')
     def pull_command(args, output):
         assert args == ['fake-ollama', 'pull', 'test:1b']
         output('pulling manifest\nsuccess\n')

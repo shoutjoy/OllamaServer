@@ -5,7 +5,7 @@ import sys
 
 
 def main():
-    base = Path(sys.executable).resolve().parent if getattr(sys, 'frozen', False) else Path(__file__).resolve().parent
+    base = Path(sys.executable).resolve().parent if getattr(sys, 'frozen', False) else Path(__file__).resolve().parent.parent
     batch = base / 'run.bat'
     if not batch.is_file():
         raise FileNotFoundError(f'run.bat을 찾을 수 없습니다: {batch}')

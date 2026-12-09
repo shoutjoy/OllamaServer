@@ -8,3 +8,4 @@ dist/
 .DS_Store
 .webui_secret_key
 Ollama_Park_Updated.exe
+Ollama_Park_Chat.exe

@@ -4,7 +4,7 @@ Python 표준 라이브러리와 Tkinter로 만든 한국어 Windows Ollama 관�
 
 ## MDPro 호환 연결과 속도 개선 (2026-11-10)
 
-수정본 실행 파일: `.data/fast-final/Ollama_Park_Fast.exe`. 기존 EXE와 Git의 바이너리 충돌 상태는 그대로 보존했습니다. 기존 관리자 앱을 종료하고 수정본 한 개만 실행하세요. 모델을 내려받거나 서버를 재설치할 필요는 없습니다.
+실행 파일은 루트의 `Ollama_server.exe`로 통일했습니다. 기존 관리자 앱을 종료하고 이 파일 한 개만 실행하세요. 모델을 내려받거나 서버를 재설치할 필요는 없습니다.
 
 앱 실행 시 `http://127.0.0.1:8767`에서 호환 서버를 시작합니다. **MDpro** 버튼은 이 주소를 클립보드에 복사하고 MDPro를 엽니다. MDPro의 **설정 → Ollama 기본 URL**에 주소를 붙여넣으세요. 기존 `11434` 직접 연결은 관리자 복구 옵션을 통과하지 않습니다. 관리자 엔진 선택이 Lemonade이면 호환 서버도 Lemonade를 사용합니다.
 
@@ -18,15 +18,17 @@ Python 표준 라이브러리와 Tkinter로 만든 한국어 Windows Ollama 관�
 
 ## 모델 로딩 표시
 
-모델 선택란 옆 **모델 로딩** 버튼은 선택한 설치 모델을 즉시 메모리에 로딩합니다. Ollama에서는 대화와 같은 컨텍스트·GPU·유지 시간 설정으로 `/api/generate`에 빈 요청을 보냅니다. CLI 실행과 추가 상태 조회 없이 `done:true`를 확인합니다. 유지 시간이 0이면 즉시 해제되므로 수동 로딩 전에 5분 이상을 선택하세요. Lemonade에서는 해당 서버의 모델 로딩 API를 사용합니다. 로딩 중에는 버튼을 잠그고 움직이는 진행 막대와 경과 시간을 표시합니다.
+**설치된 모델 확인 (조회 전용)** 탭을 기본으로 표시합니다. 이 탭의 목록 선택과 **설치 목록 조회**는 사용할 모델이나 메모리 로딩을 바꾸지 않습니다. **전체 목록 · 크기**로 모델 이름과 파일 크기를 별도 창에서도 확인할 수 있습니다. 상단 관리 패널을 접어도 이 탭은 유지됩니다.
+
+별도의 **모델 선택 · 로딩** 탭에서 **로딩할 모델**을 고른 다음 **선택 모델 로딩** 버튼을 누르면 선택한 설치 모델을 즉시 메모리에 로딩합니다. Ollama에서는 대화와 같은 컨텍스트·GPU·유지 시간 설정으로 `/api/generate`에 빈 요청을 보냅니다. CLI 실행과 추가 상태 조회 없이 `done:true`를 확인합니다. 유지 시간이 0이면 즉시 해제되므로 수동 로딩 전에 5분 이상을 선택하세요. Lemonade에서는 해당 서버의 모델 로딩 API를 사용합니다. 로딩 중에는 버튼을 잠그고 왼쪽부터 채워지는 진행 막대, 예상 진행률(%), 경과 시간을 표시합니다.
 
 현재 로컬 Ollama 0.33.2의 Gemma 4 draft 모델이 `Gemma4Assistant` / `vector` 오류로 실패하는 경우에는 같은 모델의 `draft_num_predict`를 0으로 설정해 API로 재시도합니다. 복구 옵션은 관리자와 호환 서버의 후속 대화·모델 로딩 요청에 공유됩니다. 같은 오류만 1회 재시도하며 이미 응답이 시작됐거나 다른 오류이면 재전송하지 않습니다.
 
-앱을 실행하면 저장한 모델 선택을 유지합니다. 선택 기록이 없으면 Ollama의 `gemma4:e4b` 또는 Lemonade의 `Gemma-4-E4B-it-GGUF:latest`를 기본값으로 사용합니다. 기존 서버에 모델이 이미 올라와 있으면 추가 로딩을 생략하고 기존 모델을 유지합니다. 서버가 꺼져 있으면 설치된 서버를 시작하고 선택 모델을 준비합니다. 설치되지 않은 모델을 자동 다운로드하지 않습니다.
+앱 시작 시 모델을 자동 로딩하지 않습니다. 저장한 모델 선택을 복원하고 설치 목록과 서버 상태만 조회합니다. 드롭다운 선택도 로딩을 실행하지 않습니다. **선택 모델 로딩**을 누르거나 대화를 요청할 때 모델을 준비합니다. 수동 로딩 시 서버가 꺼져 있으면 설치된 서버를 시작하며, 설치되지 않은 모델을 자동 다운로드하지 않습니다.
 
 MDpro 및 WebDAV MDpro의 AI JENA·JENA TABLE·JENA MATH·JENA ME 등이 **관리자와 같은 로컬 AI 서버**에서 다른 모델을 로딩하거나 사용하면, 약 2초 간격의 서버 상태 조회로 감지해 **사용할 모델**과 준비 완료 표시를 바꿉니다. 이미 메모리에 있는 모델도 사용 시간이 갱신되면 감지합니다. 여러 모델의 활동이 동시에 관찰되어 구분할 수 없는 경우에는 임의로 선택하지 않습니다. 다른 서버 주소나 클라우드 공급자의 모델은 이 관리자에 반영되지 않습니다.
 
-**사용할 모델** 아래에서 관리자 대화 요청 시 움직이는 진행 막대와 모델 이름, 경과 시간을 확인할 수 있습니다. 첫 답변이나 추론 응답이 도착하면 준비 완료로 바뀌고, 응답 준비에 실패하면 막대가 멈추며 실패 상태를 표시합니다. Lemonade NPU 서버 시작 시 모델을 준비하는 동안에도 표시됩니다. 서버에서 로딩 비율을 제공하지 않아 로딩 중에는 퍼센트 대신 움직이는 막대를 사용합니다. 모델 선택만으로는 로딩을 시작하지 않습니다.
+**모델 선택 · 로딩** 탭 아래에서 모델 로딩 및 관리자 대화 요청 시 채워지는 진행 막대와 예상 진행률(%), 모델 이름, 경과 시간을 확인할 수 있습니다. 첫 답변이나 추론 응답이 도착하면 준비 완료로 바뀌고, 응답 준비에 실패하면 막대가 멈추며 실패 상태를 표시합니다. Lemonade NPU 서버 시작 시 모델을 준비하는 동안에도 표시됩니다. 서버에서 실제 로딩 비율을 제공하지 않아 경과 시간 기반의 예상 진행률을 표시합니다. 대기 중에는 최대 95%로 제한하고, 서버의 준비 완료 응답이 확인될 때만 100%로 표시합니다. 모델 선택만으로는 로딩을 시작하지 않습니다.
 
 ## Windows 자동 실행과 시스템 트레이
 
@@ -46,23 +48,25 @@ MDpro 및 WebDAV MDpro의 AI JENA·JENA TABLE·JENA MATH·JENA ME 등이 **관�
 
 Lemonade 모드의 모델 검색은 공식 카탈로그의 CPU/GPU 및 지원되는 NPU 대화 모델을 표시하며 **모델 설치**로 다운로드합니다. Lemonade 모델과 Ollama 모델 파일은 별도로 관리됩니다. 관리자 및 웹 채팅 요청은 저장된 컨텍스트 길이를 사용하고 FLM 모델을 turbo 모드로 준비하며, Ollama GPU 레이어/추론 옵션은 Lemonade 요청에서 제외합니다. **GPU / NPU 사용 확인**은 Lemonade 모드에서 실제 실행 장치·모델 상태를 조회합니다. 서버 정지/재시작은 선택한 엔진에 적용되며, 엔진을 바꾸는 것만으로 이전 서버를 종료하지 않습니다.
 
-**추천 모델 설치** 탭의 추천 모델은 선택한 엔진에 맞춰 바뀝니다. Lemonade에서는 현재 공식 카탈로그에 등록된 CPU/GPU용 `Gemma-4-E2B-it-GGUF`, `Gemma-4-E4B-it-GGUF`, `Gemma-4-12B-it-GGUF`를, Ollama에서는 `gemma4:e2b`, `gemma4:e4b`, `gemma4:12b`를 버튼 한 번으로 설치할 수 있습니다. AMD XDNA 2 NPU와 FLM 백엔드가 준비된 컴퓨터에서는 공식 검색 결과의 FastFlowLM 모델도 설치할 수 있습니다. 12B 모델은 다운로드와 실행 메모리 요구량이 크므로 시스템 메모리를 확인하세요. 별도의 **공식 모델 검색** 탭은 브라우저를 열지 않고 앱 내부에서 공식 카탈로그의 모든 챗 모델을 검색하며, 검색어를 비워 두면 전체 목록을 불러옵니다.
+**추천 모델 설치** 탭의 추천 모델은 선택한 엔진에 맞춰 바뀝니다. Lemonade에서는 현재 공식 카탈로그에 등록된 CPU/GPU용 `Gemma-4-E2B-it-GGUF`, `Gemma-4-E4B-it-GGUF`, `Gemma-4-12B-it-GGUF`를, Ollama에서는 `gemma4:e2b`, `gemma4:e4b`, `gemma4:12b`, `gemma4:26b`를 버튼 한 번으로 설치할 수 있습니다. 26B는 활성 파라미터가 4B인 MoE 모델입니다. AMD XDNA 2 NPU와 FLM 백엔드가 준비된 컴퓨터에서는 공식 검색 결과의 FastFlowLM 모델도 설치할 수 있습니다. 12B 모델은 다운로드와 실행 메모리 요구량이 크므로 시스템 메모리를 확인하세요. 별도의 **공식 모델 검색** 탭은 브라우저를 열지 않고 앱 내부에서 공식 카탈로그의 모든 챗 모델을 검색하며, 검색어를 비워 두면 전체 목록을 불러옵니다.
 
 Lemonade 서버 주소는 `http://127.0.0.1:13305`, Ollama는 `http://127.0.0.1:11434`입니다. 외부 Ollama 호환 앱은 연결 주소를 Lemonade 주소로 변경해야 NPU 모델을 사용할 수 있습니다. Open WebUI 신규 실행은 선택한 주소를 전달하지만, 이미 실행 중이거나 자체 연결 설정을 저장한 Open WebUI는 관리자 설정 → 연결에서 주소를 변경하세요. ‘챗 열기’ 웹 화면은 엔진 변경 후 모델 목록을 새로고침하세요.
 
-Windows에서는 **AI 엔진 · Open WebUI** 탭에서 **Lemonade Server 설치**를 누르면 WinGet의 공식 `AMD.LemonadeServer` 패키지를 설치하거나 업데이트할 수 있습니다. 이어서 **FastFlowLM 백엔드 설치**를 누르면 Lemonade CLI가 `flm:npu` 백엔드를 설치합니다. FastFlowLM에는 Windows 11, 지원되는 AMD Ryzen AI XDNA 2 NPU와 최신 NPU 드라이버가 필요하며 Intel NPU·NVIDIA GPU·XDNA 1 NPU에서는 동작하지 않습니다. Lemonade Server 자체는 FastFlowLM 없이도 CPU/GPU 백엔드로 사용할 수 있습니다. [Lemonade 설치 안내](https://lemonade-server.ai/docs/guide/install/windows/)와 [FastFlowLM Windows 안내](https://fastflowlm.com/docs/install_win/)도 참고하세요. Ollama 설치 앱과 OS별 공식 설치 스크립트는 별도의 **Ollama 설치** 탭에 있습니다. Ollama 모드의 GPU 성능 옵션은 Lemonade 엔진 설정에 적용되지 않습니다. 기존 EXE 실행 중에는 `powershell -NoProfile -ExecutionPolicy Bypass -File build_exe.ps1 -OutputName Ollama_Park_Updated.exe`로 별도 파일을 빌드할 수 있습니다.
+Windows에서는 **AI 엔진 · Open WebUI** 탭에서 **Lemonade Server 설치**를 누르면 WinGet의 공식 `AMD.LemonadeServer` 패키지를 설치하거나 업데이트할 수 있습니다. 이어서 **FastFlowLM 백엔드 설치**를 누르면 Lemonade CLI가 `flm:npu` 백엔드를 설치합니다. FastFlowLM에는 Windows 11, 지원되는 AMD Ryzen AI XDNA 2 NPU와 최신 NPU 드라이버가 필요하며 Intel NPU·NVIDIA GPU·XDNA 1 NPU에서는 동작하지 않습니다. Lemonade Server 자체는 FastFlowLM 없이도 CPU/GPU 백엔드로 사용할 수 있습니다. [Lemonade 설치 안내](https://lemonade-server.ai/docs/guide/install/windows/)와 [FastFlowLM Windows 안내](https://fastflowlm.com/docs/install_win/)도 참고하세요. Ollama 설치 앱과 OS별 공식 설치 스크립트는 별도의 **Ollama 설치** 탭에 있습니다. Ollama 모드의 GPU 성능 옵션은 Lemonade 엔진 설정에 적용되지 않습니다. EXE를 갱신하려면 실행 중인 관리자 앱을 종료한 뒤 `powershell -NoProfile -ExecutionPolicy Bypass -File packaging/build_exe.ps1`을 실행하세요.
 
 ## 실행
 
-별도 Python 설치 없이 단일 파일 `Ollama_Park.exe`를 더블클릭하면 실행됩니다.
+별도 Python 설치 없이 단일 파일 `Ollama_server.exe`를 더블클릭하면 실행됩니다.
 
-**[최신 Ollama_Park.exe 다운로드](https://github.com/shoutjoy/OllamaServer/releases/latest/download/Ollama_Park.exe)**
+배포 이름 변경은 다음 커밋·푸시와 workflow 성공 후 온라인에 반영됩니다.
 
-다운로드가 열리지 않으면 **[저장소의 Ollama_Park.exe 직접 다운로드](https://github.com/shoutjoy/OllamaServer/raw/refs/heads/main/Ollama_Park.exe)** 또는 **[릴리스 목록](https://github.com/shoutjoy/OllamaServer/releases)**에서 Windows 실행 파일을 받으세요.
+**[최신 Ollama_server.exe 다운로드](https://github.com/shoutjoy/OllamaServer/releases/latest/download/Ollama_server.exe)**
 
-로컬에서 빌드하거나 복구한 EXE는 GitHub에 자동 업로드되지 않습니다. 새 파일을 배포하려면 루트의 `Ollama_Park.exe`와 README 변경을 `main`에 커밋하고 푸시하세요. 아래 배포 workflow가 성공하면 최신 다운로드 링크에 반영됩니다.
+다운로드가 열리지 않으면 **[저장소의 Ollama_server.exe 직접 다운로드](https://github.com/shoutjoy/OllamaServer/raw/refs/heads/main/Ollama_server.exe)** 또는 **[릴리스 목록](https://github.com/shoutjoy/OllamaServer/releases)**에서 Windows 실행 파일을 받으세요.
 
-Windows 다운로드는 GitHub Releases의 최신 배포 파일을 사용합니다. `main`의 `Ollama_Park.exe`가 변경되면 **Publish latest Windows executable** workflow가 저장소의 EXE를 그대로 업로드하고 최신 릴리스로 지정합니다. 실행 파일을 다시 빌드하지 않으므로 로컬에서 올린 파일과 배포 파일이 같습니다. [SHA256SUMS.txt](https://github.com/shoutjoy/OllamaServer/releases/latest/download/SHA256SUMS.txt)로 파일을 확인할 수 있습니다. 다운로드 폴더에 이전 파일이 있다면 새로 받은 파일의 이름에 `(1)` 등이 붙을 수 있으므로 새 파일을 실행하세요.
+로컬에서 빌드하거나 복구한 EXE는 GitHub에 자동 업로드되지 않습니다. 새 파일을 배포하려면 루트의 `Ollama_server.exe`와 README 변경을 `main`에 커밋하고 푸시하세요. 아래 배포 workflow가 성공하면 최신 다운로드 링크에 반영됩니다.
+
+Windows 다운로드는 GitHub Releases의 최신 배포 파일을 사용합니다. `main`의 `Ollama_server.exe`가 변경되면 **Publish latest Windows executable** workflow가 저장소의 EXE를 그대로 업로드하고 최신 릴리스로 지정합니다. 실행 파일을 다시 빌드하지 않으므로 로컬에서 올린 파일과 배포 파일이 같습니다. [SHA256SUMS.txt](https://github.com/shoutjoy/OllamaServer/releases/latest/download/SHA256SUMS.txt)로 파일을 확인할 수 있습니다. 다운로드 폴더에 이전 파일이 있다면 새로 받은 파일의 이름에 `(1)` 등이 붙을 수 있으므로 새 파일을 실행하세요.
 
 배포 상태는 [GitHub Actions](https://github.com/shoutjoy/OllamaServer/actions/workflows/publish-windows.yml)에서 확인할 수 있습니다. 자동 배포 실패 시 오류를 해결한 뒤 **Run workflow → main → Run workflow**로 다시 배포합니다. workflow 실행이 성공해야 위 최신 다운로드 링크가 갱신됩니다.
 
@@ -86,7 +90,7 @@ Open WebUI의 환경, 대화 데이터, 설치·서버 로그는 소스 실행 �
 
 ## Mac 사용자: 다운로드부터 실행까지
 
-`run_mac.command`는 Windows의 `run.bat`처럼 Python 앱을 실행하는 macOS용 파일입니다. `Ollama_Park.exe`는 Windows 전용이므로 Mac에서는 아래 소스 실행 방법을 사용하세요. Apple Silicon과 Intel Mac 모두 설치한 Python으로 실행하며, 관리자 소스 실행에는 별도 pip 패키지가 필요하지 않습니다.
+`run_mac.command`는 Windows의 `run.bat`처럼 Python 앱을 실행하는 macOS용 파일입니다. `Ollama_server.exe`는 Windows 전용이므로 Mac에서는 아래 소스 실행 방법을 사용하세요. Apple Silicon과 Intel Mac 모두 설치한 Python으로 실행하며, 관리자 소스 실행에는 별도 pip 패키지가 필요하지 않습니다.
 
 ### 1. 프로젝트 전체 다운로드
 
@@ -170,7 +174,7 @@ python3 -m pip install pyinstaller
    - 터미널 입력은 아래의 가림 입력란으로 전송하고 **터미널 중지**로 실행 프로세스 트리의 종료를 요청합니다. 이미 설치된 파일/서비스는 되돌리지 않으며, 권한이 상승된 프로세스는 중지되지 않을 수 있습니다. OS 권한 확인창은 별도로 표시될 수 있습니다.
    - Windows 터미널 설치도 공식 스크립트 내부에서 `%TEMP%/OllamaSetup.exe`를 다운로드하여 자동 설치합니다. 앱 다운로드 방식의 `.data` 경로 및 임시 파일 정리와는 별개입니다. Linux/맥은 bash와 curl이 필요하며 권한 입력을 위해 PTY를 사용합니다. 기존 CONSOLE 탭은 Ollama 전용 명령 기능을 유지합니다.
 2. **서버 시작**: 로컬 `127.0.0.1:11434` 서버에 연결하거나 `ollama serve`를 실행합니다. 앱의 **서버 시작**은 `OLLAMA_HOST=127.0.0.1:11434`, `OLLAMA_ORIGINS=*`로 Ollama를 실행하므로 로컬 브라우저 채팅 앱이 API에 직접 연결할 수 있습니다.
-3. **공식 모델 검색**: 검색어를 입력하고 결과를 선택합니다. 태그 목록을 고르거나 `gemma3:1b`처럼 설치 모델을 직접 입력합니다.
+3. **공식 모델 검색**: `gemma4`처럼 정확한 모델군을 검색하면 공식 전체 태그 페이지의 모든 변형을 크기·컨텍스트·입력 정보와 함께 표시합니다. 일반 검색 결과에서 모델군을 선택하거나 **태그 보기**를 눌러도 전체 태그가 열립니다. 각 행 오른쪽 **설치** 버튼은 해당 `모델:태그`를 그대로 설치합니다. MLX(Apple Silicon)와 Cloud(계정/로그인 필요)도 표시하며, 실제 실행 가능 여부는 운영체제와 Ollama 지원에 따릅니다. `gemma4:12b`처럼 태그 접두어 검색이나 설치 모델 직접 입력도 가능합니다.
 4. **모델 설치**: 파일별 진행률과 다운로드 크기를 표시합니다. 설치 완료 후 로컬 모델 목록에서 확인하여 자동 선택합니다.
 5. **대화**: 선택한 모델에 메시지를 보내고 스트리밍 응답을 확인합니다. Ctrl+Enter로 전송합니다.
 6. **서버 정지**: 앱이 실행한 서버를 종료합니다. 기존 서버인 경우 안내 후 확인된 Ollama 설치 폴더의 Ollama 앱/서버 프로세스만 종료합니다.
@@ -200,7 +204,7 @@ python3 -m pip install pyinstaller
 
 ```powershell
 python -m unittest discover -s tests -v
-python smoke_test.py
+python tests/smoke_test.py
 ```
 
 공식 참고: [Windows 설치](https://docs.ollama.com/windows), [모델 다운로드 API](https://docs.ollama.com/api/pull), [모델 검색](https://ollama.com/search).
@@ -213,7 +217,7 @@ python smoke_test.py
 
 AI Jena 및 별도 웹 채팅의 출력 토큰·추론 설정은 각 앱에서 조절해야 합니다. 각 요청의 `options`와 `keep_alive`는 서버 기본값보다 우선합니다. 캐시 양자화는 Flash Attention이 필요하며 모델에 따라 정확도에 영향을 줄 수 있습니다. 속도 개선 정도는 GPU·모델·컨텍스트에 따라 다릅니다. **GPU 사용 확인** 버튼으로 CONSOLE에서 `ollama ps`를 실행할 수 있습니다.
 
-참고: [Ollama 서버 성능 설정](https://docs.ollama.com/faq), [대화 API](https://docs.ollama.com/api/chat). 갱신된 `Ollama_Park.exe`에도 성능 설정, 모델 선택 동기화, 실시간 그래프, 내장 GPU 옵션이 포함됩니다. 서버 시작 시 NVIDIA 외장 GPU가 감지되면 CUDA 장치를 우선 지정하고 내장 GPU용 Vulkan 설정은 비활성화합니다. 적용하려면 기존 Ollama 서버를 이 앱의 **서버 재시작**으로 다시 시작하세요.
+참고: [Ollama 서버 성능 설정](https://docs.ollama.com/faq), [대화 API](https://docs.ollama.com/api/chat). 갱신된 `Ollama_server.exe`에도 성능 설정, 모델 선택 동기화, 실시간 그래프, 내장 GPU 옵션이 포함됩니다. 서버 시작 시 NVIDIA 외장 GPU가 감지되면 CUDA 장치를 우선 지정하고 내장 GPU용 Vulkan 설정은 비활성화합니다. 적용하려면 기존 Ollama 서버를 이 앱의 **서버 재시작**으로 다시 시작하세요.
 
 ## 외부 앱 모델 선택 동기화
 
@@ -225,7 +229,7 @@ AI JENA 등에서 이 로컬 Ollama 서버를 호출하면 관리자가 약 2초
 
 화면 상단에서 서버 연결 상태와 GPU·CPU·RAM 사용률의 최근 5분 추이를 확인할 수 있습니다. CPU/RAM은 약 5초마다, 비용이 큰 GPU/NPU 장치 조회는 약 15초마다 별도 스레드에서 수집하므로 대화와 설치 화면을 계속 사용할 수 있습니다. 서버 연결은 로컬 Ollama API 응답 여부이며 접속한 클라이언트 수를 뜻하지 않습니다.
 
-사용량은 Ollama 프로세스만이 아닌 **이 PC 전체** 기준입니다. RAM에는 사용/전체 GB를 함께 표시합니다. GPU/NPU는 Windows 성능 카운터의 프로세스별 값을 장치·엔진별로 합산하여 표시합니다. 조회 사이에는 직전 장치 측정값을 유지합니다. 서버 연결과 모델 배치는 공통 상태 조회 결과를 재사용합니다. 드라이버·성능 카운터를 사용할 수 없으면 측정 불가로 표시하며 그래프를 끊습니다. CPU는 첫 측정 후 다음 측정부터 표시됩니다. 추가 pip 패키지는 필요하지 않습니다. 갱신된 `Ollama_Park.exe`와 소스 실행에서 모두 사용할 수 있습니다.
+사용량은 Ollama 프로세스만이 아닌 **이 PC 전체** 기준입니다. RAM에는 사용/전체 GB를 함께 표시합니다. GPU/NPU는 Windows 성능 카운터의 프로세스별 값을 장치·엔진별로 합산하여 표시합니다. 조회 사이에는 직전 장치 측정값을 유지합니다. 서버 연결과 모델 배치는 공통 상태 조회 결과를 재사용합니다. 드라이버·성능 카운터를 사용할 수 없으면 측정 불가로 표시하며 그래프를 끊습니다. CPU는 첫 측정 후 다음 측정부터 표시됩니다. 추가 pip 패키지는 필요하지 않습니다. 갱신된 `Ollama_server.exe`와 소스 실행에서 모두 사용할 수 있습니다.
 
 ## 작은 내장 GPU 함께 사용
 
@@ -241,10 +245,21 @@ KV 캐시의 q8_0/q4_0는 모델 가중치 양자화와 별개입니다. 가중�
 
 ## EXE 다시 빌드
 
-Python과 PyInstaller가 설치된 개발 환경에서 `powershell -NoProfile -ExecutionPolicy Bypass -File build_exe.ps1`을 실행하면 단일 창 모드 EXE를 빌드하고 루트의 `Ollama_Park.exe`를 교체합니다. 아이콘과 CHAT HTML을 포함하고 사용자 설정·로그·모델 파일은 포함하지 않습니다. 중간 결과는 Git에서 제외된 `.data` 아래에 저장하며 100MB 이상이면 교체를 중단합니다. EXE 사용 시 설정은 `%LOCALAPPDATA%\OllamaDesk`에 저장되므로 소스 실행의 `.data/settings.json`과 별개입니다.
+Python과 PyInstaller가 설치된 개발 환경에서 `powershell -NoProfile -ExecutionPolicy Bypass -File packaging/build_exe.ps1`을 실행하면 단일 창 모드 EXE를 빌드하고 루트의 `Ollama_server.exe`를 교체합니다. 아이콘과 두 CHAT HTML을 포함하고 사용자 설정·로그·모델 파일은 포함하지 않습니다. 빌드 결과는 `dist/windows/Ollama_server.exe`, 중간 결과는 Git에서 제외된 `.data` 아래에 저장하며 100MB 이상이면 교체를 중단합니다. EXE 사용 시 설정은 `%LOCALAPPDATA%\OllamaDesk`에 저장되므로 소스 실행의 `.data/settings.json`과 별개입니다.
 
 
 서버 설정을 저장한 뒤 상단 **서버 재시작**을 누르면 정지 확인 후 저장된 설정으로 시작합니다. 관리자 앱 밖에서 실행된 Windows Ollama 서버도 설치 경로를 확인하여 종료합니다. 설치·대화·콘솔 작업 중에는 재시작하지 않으며, 정지 실패 시 새 서버를 실행하지 않습니다.
 GPU 그래프는 장치별 이름과 내장/외장 구분을 표시하며 알 수 없는 장치는 유형 미확인으로 표시합니다. CHAT은 저장된 유지 시간·컨텍스트·GPU 레이어와 모델별 요청 프로필을 사용합니다. CHAT에서 직접 지정한 생성 옵션은 우선 적용됩니다.
 
 왼쪽 하단의 `일반모드로 전환` / `다크모드로 전환` 버튼으로 테마를 즉시 변경할 수 있습니다. 선택한 모드는 설정 파일에 저장되어 다음 실행에도 유지되며, 단일 EXE에서도 두 모드를 모두 사용할 수 있습니다.
+
+## 데스크톱 대화: Markdown / PV와 전체화면
+
+대화 탭에서 Markdown 원문과 PV를 전환하고, **전체화면**에서 `전체 페이지` / `대화 전체화면` 탭을 오갈 수 있습니다. 왼쪽 히스토리는 `.md` 파일로 자동 저장하며 다시 열어 이어서 대화합니다. 파일 첨부와 이미지 Ctrl+V, Ctrl+Enter 전송, 오른쪽의 추론/답변 토큰·생성 설정을 제공합니다. 비전 모델은 첨부 이미지를 실제 이미지 데이터로 받습니다.
+
+소스 실행 의존성: `python -m pip install -r requirements-desktop.txt`. 저장 경로·수식 구분자·지원 파일·토큰 집계의 상세 내용은 [대화 워크스페이스 안내](docs/chat-workspace-2026-12-09.md)를 참고하세요. 모든 데스크톱 기능과 `저장 .md` 내보내기는 기본 실행 파일 `Ollama_server.exe`에 포함됩니다. 이전의 `Ollama_Park.exe`, `Ollama_Park_Chat.exe`, `Ollama_Park_Updated.exe`는 별도로 실행할 필요가 없습니다. 기존 로컬 EXE는 `dist/archive/`에 보관합니다.
+
+
+## 폴더 구성
+
+개발 도구는 `packaging/`, 테스트는 `tests/`, 안내 문서는 `docs/`, 배포 산출물은 `dist/`에 모았습니다. [폴더 구성과 파일 이동 내역](docs/FOLDER_STRUCTURE.md), [Mac 실행 안내](docs/MACOS.md)를 참고하세요.

@@ -88,7 +88,7 @@ class NpuTests(unittest.TestCase):
         lemonade = [model for _, model, _ in RECOMMENDED_MODELS['lemonade']]
         ollama = [model for _, model, _ in RECOMMENDED_MODELS['ollama']]
         self.assertEqual(lemonade, ['Gemma-4-E2B-it-GGUF', 'Gemma-4-E4B-it-GGUF', 'Gemma-4-12B-it-GGUF'])
-        self.assertEqual(ollama, ['gemma4:e2b', 'gemma4:e4b', 'gemma4:12b'])
+        self.assertEqual(ollama, ['gemma4:e2b', 'gemma4:e4b', 'gemma4:12b', 'gemma4:26b'])
 
     def test_recommended_install_selects_then_pulls(self):
         app = Mock()

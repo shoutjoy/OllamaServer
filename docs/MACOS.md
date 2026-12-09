@@ -11,6 +11,6 @@ chmod +x run_mac.command
 ./run_mac.command
 ```
 
-`Ollama_Park.exe`는 Windows 전용입니다. macOS 실행에는 EXE가 필요하지 않습니다.
+`Ollama_server.exe`는 Windows 전용입니다. macOS 실행에는 EXE가 필요하지 않습니다.
 
-다운로드, Python 설치, 첫 실행 및 오류 해결의 자세한 절차는 [README의 Mac 사용자 안내](README.md#mac-사용자-다운로드부터-실행까지)를 참고하세요.
+다운로드, Python 설치, 첫 실행 및 오류 해결의 자세한 절차는 [README의 Mac 사용자 안내](../README.md#mac-사용자-다운로드부터-실행까지)를 참고하세요.

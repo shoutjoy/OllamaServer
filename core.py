@@ -156,16 +156,19 @@ class Client:
 
 
 class CatalogParser(HTMLParser):
-    def __init__(self):
+    def __init__(self, family=None):
         super().__init__()
         self.models = []
         self.active = None
         self.parts = []
+        self.family = family
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
         href = attrs.get('href', '')
-        if tag == 'a' and re.fullmatch(r'/library/[A-Za-z0-9._-]+', href):
+        pattern = (r'/library/' + re.escape(self.family) + r':[A-Za-z0-9._-]+'
+                   if self.family else r'/library/[A-Za-z0-9._-]+')
+        if tag == 'a' and re.fullmatch(pattern, href):
             self.active = href.removeprefix('/library/')
             self.parts = []
 
@@ -190,12 +193,31 @@ def search_models(query):
     return parser.models
 
 
-def fetch_tags(name):
+def fetch_tag_models(name):
+    """Read all official variants, including size/context/input, without a tag cap."""
     name = model_name(name).split(':')[0]
     with open_url('https://ollama.com/library/' + urllib.parse.quote(name, safe='') + '/tags') as response:
-        html = response.read().decode('utf-8')
-    values = re.findall(r'href="/library/' + re.escape(name) + r':([^"?]+)"', html)
-    return list(dict.fromkeys(values))
+        parser = CatalogParser(family=name)
+        parser.feed(response.read().decode('utf-8'))
+    if not parser.models:
+        raise RuntimeError(name + '의 공식 태그 목록을 읽지 못했습니다. 공식 사이트를 확인하세요.')
+    return parser.models
+
+
+def fetch_tags(name):
+    return [model.split(':', 1)[1] for model, _ in fetch_tag_models(name)]
+
+
+def search_catalog(query):
+    """Expand an exact family search; broad searches retain selectable families."""
+    family, separator, _ = query.partition(':')
+    rows = search_models(family if separator else query)
+    if any(name.lower() == family.lower() for name, _ in rows):
+        name = next(name for name, _ in rows if name.lower() == family.lower())
+        variants = fetch_tag_models(name)
+        return ([(name, info) for name, info in variants
+                 if name.lower().startswith(query.lower())] if separator else variants)
+    return rows
 
 
 PERFORMANCE_DEFAULTS = {

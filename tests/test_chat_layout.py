@@ -10,7 +10,7 @@ class ChatLayoutTests(unittest.TestCase):
             app = App()
             try:
                 app.geometry('1380x780')
-                app.notebook.select(app.transcript.master.master)
+                app.notebook.select(app.chat_page)
                 app.update()
                 composer = app.prompt._w
                 self.assertTrue(app.prompt.winfo_ismapped(), composer)

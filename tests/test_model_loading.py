@@ -1,7 +1,7 @@
 import tkinter as tk
 import unittest
 from tkinter import ttk
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from app import App
 
@@ -25,7 +25,8 @@ class ModelLoadingTests(unittest.TestCase):
     def test_animation_elapsed_time_completion_and_retry(self):
         App.begin_model_loading(self.root, 'chat', 'test-model')
         self.root.update()
-        self.assertEqual(str(self.root.model_loading_bar['mode']), 'indeterminate')
+        self.assertEqual(str(self.root.model_loading_bar['mode']), 'determinate')
+        self.assertIn('예상 0%', self.root.model_loading_text.get())
         self.assertIn('test-model', self.root.model_loading_text.get())
         self.assertIn('0초', self.root.model_loading_text.get())
         self.assertIsNotNone(self.root.model_loading_timer)
@@ -34,11 +35,34 @@ class ModelLoadingTests(unittest.TestCase):
         App.finish_model_loading(self.root, 'chat', True)
         self.assertEqual(self.root.model_loading_bar['value'], 100)
         self.assertIn('준비 완료', self.root.model_loading_text.get())
+        self.assertIn('100%', self.root.model_loading_text.get())
         self.assertIsNone(self.root.model_loading_timer)
         App.begin_model_loading(self.root, 'chat', 'retry-model')
         App.finish_model_loading(self.root, 'chat', False)
         self.assertEqual(self.root.model_loading_bar['value'], 0)
         self.assertIn('실패', self.root.model_loading_text.get())
+        self.assertNotIn('100%', self.root.model_loading_text.get())
+
+    def test_estimate_fills_monotonically_and_waits_for_completion(self):
+        with patch('app.time.monotonic', return_value=100):
+            App.begin_model_loading(self.root, 'startup', 'test-model')
+        previous = 0
+        for elapsed in (1, 12, 30, 120, 10000):
+            self.root.after_cancel(self.root.model_loading_timer)
+            with patch('app.time.monotonic', return_value=100 + elapsed):
+                App.tick_model_loading(self.root)
+            value = self.root.model_loading_bar['value']
+            self.assertGreaterEqual(value, previous)
+            self.assertLessEqual(value, 95)
+            self.assertIn(f'예상 {int(value)}%', self.root.model_loading_text.get())
+            previous = value
+        self.assertGreater(previous, 0)
+        App.finish_model_loading(self.root, 'startup', True)
+        self.assertEqual(self.root.model_loading_bar['value'], 100)
+        self.assertIsNone(self.root.model_loading_timer)
+        with patch('app.time.monotonic', return_value=200):
+            App.begin_model_loading(self.root, 'startup', 'retry-model')
+        self.assertEqual(self.root.model_loading_bar['value'], 0)
 
 
 class ChatLoadingTests(unittest.TestCase):

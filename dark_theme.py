@@ -80,6 +80,10 @@ def apply_dark_theme(root, mode='dark'):
             widget.configure(background='#000000' if terminal else text_background, foreground=foreground,
                              insertbackground=foreground, selectbackground=SELECTED,
                              selectforeground='#ffffff', highlightbackground=BORDER)
+        if isinstance(widget, tk.Listbox):
+            widget.configure(background=SURFACE, foreground=TEXT,
+                             selectbackground=SELECTED, selectforeground='#ffffff',
+                             highlightbackground=BORDER)
         if isinstance(widget, tk.Scrollbar) and not isinstance(widget, ttk.Scrollbar):
             widget.configure(background=SURFACE, troughcolor=BACKGROUND,
                              activebackground=BORDER)

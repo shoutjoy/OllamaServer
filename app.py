@@ -16,7 +16,7 @@ from tkinter import messagebox, ttk
 from tkinter.scrolledtext import ScrolledText
 from urllib.parse import quote
 
-from core import ENGINE_LABELS, find_lemonade, effective_performance, model_placement, running_model_change, PERFORMANCE_DEFAULTS, validate_performance, gpu_preference_environment, preferred_nvidia_gpu, chat_performance, Client, NO_WINDOW, fetch_tags, find_ollama, model_name, models_directory, search_models
+from core import ENGINE_LABELS, find_lemonade, effective_performance, model_placement, running_model_change, PERFORMANCE_DEFAULTS, validate_performance, gpu_preference_environment, preferred_nvidia_gpu, chat_performance, Client, NO_WINDOW, fetch_tag_models, search_catalog, find_ollama, model_name, models_directory, search_models
 from resource_monitor import (ResourcePanel, ResourceSampler, hardware_capacity,
                               model_fit, model_size_gb)
 from memory_cleanup import clean_memory
@@ -30,6 +30,7 @@ from install_terminal import InstallTerminalRunner
 from CHAT.serve_ollama_say import create_server as create_chat_server, CLIENTS as chat_clients
 from open_webui_runner import start as start_open_webui, executable as open_webui_executable, install as install_open_webui
 from lemonade_installer import find_lemonade_cli, lemonade_install_args, fastflowlm_install_args
+from chat_workspace import DesktopChat, ChatView
 
 SOURCE_ROOT = Path(__file__).resolve().parent
 RESOURCE_ROOT = Path(getattr(sys, '_MEIPASS', SOURCE_ROOT))
@@ -47,6 +48,7 @@ RECOMMENDED_MODELS = {
         ('Gemma 4 E2B', 'gemma4:e2b', 'CPU/GPU · 가벼운 권장 모델'),
         ('Gemma 4 E4B', 'gemma4:e4b', 'CPU/GPU · 품질/속도 균형'),
         ('Gemma 4 12B', 'gemma4:12b', 'CPU/GPU · 고품질 · 약 8 GB 다운로드'),
+        ('Gemma 4 26B', 'gemma4:26b', 'CPU/GPU · MoE · 활성 파라미터 4B'),
     ],
 }
 
@@ -64,6 +66,11 @@ class App(tk.Tk):
                 self.app_icon = None
         self.geometry('1380x780')
         self.minsize(1100, 650)
+        self.overrideredirect(False)
+        self.resizable(True, True)
+        self.fullscreen = False
+        self.bind('<F11>', self.toggle_fullscreen)
+        self.bind('<Escape>', self.leave_fullscreen)
         apply_dark_theme(self)
         self.events = queue.Queue()
         self.client = Client()
@@ -86,6 +93,8 @@ class App(tk.Tk):
         self.online = False
         self.closed = False
         self.tag_request = 0
+        self.catalog_parent = None
+        self.catalog_restoring = False
         self.status = tk.StringVar(value='서버 확인 중…')
         self.install_status = tk.StringVar(value='Ollama 설치 확인 중…')
         self.download_status = tk.StringVar(value='설치 파일 다운로드 대기')
@@ -95,7 +104,7 @@ class App(tk.Tk):
         self.selected = tk.StringVar()
         self.model_loading = None
         self.model_loading_timer = None
-        self.model_loading_text = tk.StringVar(value='기본 모델 자동 로딩 대기…')
+        self.model_loading_text = tk.StringVar(value='로딩 대기 · 모델 선택 후 선택 모델 로딩을 누르세요.')
         self.target = tk.StringVar(value='gemma3:1b')
         self.query = tk.StringVar()
         self.progress_text = tk.StringVar(value='설치할 모델을 검색하거나 이름:태그를 직접 입력하세요.')
@@ -122,7 +131,7 @@ class App(tk.Tk):
         self.cached_models = []
         self.cached_version = None
         self.catalog_checked_at = 0
-        self.startup_model_pending = True
+        self.startup_model_pending = False
         chat_clients[self.engine] = self.client
         self.build()
         apply_dark_theme(self, self.ui_theme)
@@ -133,13 +142,34 @@ class App(tk.Tk):
             self.after(100, self.initialize_tray)
         self.after(80, self.drain)
         self.refresh()
-        self.after(250, self.load_startup_model)
         self.after(100, self.start_bridge)
         self.after(5000, self.poll)
         self.after(60000, self.auto_clean_memory)
 
     def build(self):
-        shell = tk.Frame(self, bg='#111827')
+        # Keep window actions available on every workspace page, even when
+        # the operating system's title bar is hidden by full-screen mode.
+        window_bar = ttk.Frame(self, padding=(8, 3))
+        window_bar.pack(side='top', fill='x')
+        ttk.Label(window_bar, text='Ollama Desk').pack(side='left')
+        self.close_button = ttk.Button(window_bar, text='닫기 ✕', command=self.hide_or_close)
+        self.close_button.pack(side='right', padx=(4, 0))
+        self.fullscreen_button = ttk.Button(window_bar, text='전체화면 (F11)', command=self.toggle_fullscreen)
+        self.fullscreen_button.pack(side='right', padx=(4, 0))
+        self.maximize_button = ttk.Button(window_bar, text='최대화 / 복원', command=self.toggle_maximize)
+        self.maximize_button.pack(side='right', padx=(4, 0))
+        self.minimize_button = ttk.Button(window_bar, text='최소화', command=self.iconify)
+        self.minimize_button.pack(side='right')
+        self.resize_bar = ttk.Frame(self)
+        self.resize_bar.pack(side='bottom', fill='x')
+        self.resize_grip = ttk.Sizegrip(self.resize_bar)
+        self.resize_grip.pack(side='right')
+        self.workspace_tabs = ttk.Notebook(self, style='Workspace.TNotebook')
+        ttk.Style(self).layout('Workspace.TNotebook.Tab', [])
+        self.workspace_tabs.pack(fill='both', expand=True)
+        self.main_page = ttk.Frame(self.workspace_tabs)
+        self.workspace_tabs.add(self.main_page, text='전체 페이지')
+        shell = tk.Frame(self.main_page, bg='#111827')
         shell.pack(fill='both', expand=True)
 
         # Keep the brand visible beside the workspace, matching the desktop
@@ -189,7 +219,13 @@ class App(tk.Tk):
 
         outer = ttk.Frame(shell, padding=14)
         outer.pack(side='left', fill='both', expand=True)
-        ttk.Label(outer, text='Ollama Desk', style='Title.TLabel').pack(anchor='w')
+        title_row = ttk.Frame(outer)
+        title_row.pack(fill='x')
+        self.management_collapsed = False
+        self.management_toggle = ttk.Button(
+            title_row, text='▲ 상단 접기', command=self.toggle_management_panel)
+        self.management_toggle.pack(side='right')
+        ttk.Label(title_row, text='Ollama Desk', style='Title.TLabel').pack(side='left')
         ttk.Label(outer, text='설치부터 모델 탐색, 로컬 대화까지 한 곳에서').pack(anchor='w', pady=(2, 8))
         self.engine_choice = tk.StringVar(value=ENGINE_LABELS[self.engine])
         engine_row = ttk.Frame(outer)
@@ -200,7 +236,9 @@ class App(tk.Tk):
         self.engine_selector.pack(side='left')
         self.engine_selector.bind('<<ComboboxSelected>>', self.change_engine)
         ttk.Label(engine_row, text='Lemonade: CPU/GPU GGUF 또는 지원되는 XDNA 2 NPU의 FLM 모델').pack(side='left', padx=12)
-        server = ttk.LabelFrame(outer, text='로컬 서버 · ' + self.client.base_url, padding=8)
+        self.management_panel = management = ttk.Frame(outer)
+        management.pack(fill='x')
+        server = ttk.LabelFrame(management, text='로컬 서버 · ' + self.client.base_url, padding=8)
         self.server_frame = server
         server.pack(fill='x')
         self.server_light = tk.Canvas(server, width=22, height=24, bg='#111827', highlightthickness=0)
@@ -216,33 +254,55 @@ class App(tk.Tk):
             ttk.Button(server, text=label, command=command).pack(side='left', padx=3)
         self.install_nav_button = ttk.Button(server, text='Ollama 설치', command=self.show_install_tab)
         self.install_nav_button.pack(side='right', padx=3)
-        self.resource_panel = ResourcePanel(outer)
+        self.manager_details = ttk.Frame(management)
+        self.manager_details.pack(fill='x')
+        self.resource_panel = ResourcePanel(self.manager_details)
         self.resource_panel.pack(fill='x', pady=(8, 0))
-        memory_row = ttk.Frame(outer)
+        memory_row = ttk.Frame(self.manager_details)
         memory_row.pack(fill='x', pady=(4, 0))
         ttk.Button(memory_row, text='앱 RAM 정리', command=self.clean_app_memory).pack(side='left')
         self.auto_memory = tk.BooleanVar(value=True)
         ttk.Checkbutton(memory_row, text='유휴 시 자동 정리 (1분 간격)', variable=self.auto_memory).pack(side='left', padx=8)
         self.memory_status = tk.StringVar(value='앱 미사용 객체 정리 · 로그 화면 최대 20만 자 · 대화 유지')
         ttk.Label(memory_row, textvariable=self.memory_status, wraplength=650).pack(side='left', padx=4)
-        folders = ttk.Frame(outer)
+        folders = ttk.Frame(self.manager_details)
         folders.pack(fill='x', pady=(0, 8))
         ttk.Button(folders, text='Ollama 설치 폴더 열기',
                    command=lambda: self.open_ollama_folder('install')).pack(side='left')
         ttk.Button(folders, text='모델 다운로드 폴더 열기',
                    command=lambda: self.open_ollama_folder('models')).pack(side='left', padx=(8, 0))
         ttk.Label(folders, textvariable=self.install_status, wraplength=600).pack(side='left', padx=8)
-        row = ttk.Frame(outer)
-        row.pack(fill='x', pady=(0, 12))
-        ttk.Label(row, text='사용할 모델').pack(side='left', padx=(0, 10))
+        self.model_selection_frame = ttk.Frame(outer)
+        self.model_selection_frame.pack(fill='x', pady=(0, 6))
+        self.model_modes = ttk.Notebook(self.model_selection_frame)
+        self.model_modes.pack(fill='x')
+        self.inventory_tab = inventory = ttk.Frame(self.model_modes, padding=6)
+        self.model_load_tab = load_tab = ttk.Frame(self.model_modes, padding=6)
+        self.model_modes.add(inventory, text='  설치된 모델 확인 (조회 전용)  ')
+        self.model_modes.add(load_tab, text='  모델 선택 · 로딩  ')
+        inventory_row = ttk.Frame(inventory)
+        inventory_row.pack(fill='x')
+        ttk.Label(inventory_row, text='설치된 모델').pack(side='left', padx=(0, 10))
+        self.inventory_selected = tk.StringVar()
+        self.inventory_models = ttk.Combobox(inventory_row, textvariable=self.inventory_selected,
+                                              state='readonly', width=42)
+        self.inventory_models.pack(side='left', fill='x', expand=True)
+        ttk.Button(inventory_row, text='설치 목록 조회', command=self.refresh_installed_inventory).pack(side='left', padx=(8, 0))
+        ttk.Button(inventory_row, text='전체 목록 · 크기', command=self.show_installed_models).pack(side='left', padx=(8, 0))
+        self.inventory_status = tk.StringVar(value='설치 목록 확인 중… · 모델을 로딩하려면 옆의 모델 선택 · 로딩 탭을 여세요.')
+        ttk.Label(inventory, textvariable=self.inventory_status).pack(anchor='w', pady=(6, 0))
+        row = ttk.Frame(load_tab)
+        self.model_row = row
+        row.pack(fill='x')
+        ttk.Label(row, text='로딩할 모델').pack(side='left', padx=(0, 10))
         self.models = ttk.Combobox(row, textvariable=self.selected, state='readonly', width=42)
         self.models.pack(side='left', fill='x', expand=True)
         self.models.bind('<<ComboboxSelected>>', self.select_model)
-        ttk.Button(row, text='모델 목록 갱신', command=self.refresh).pack(side='left', padx=(8, 0))
-        self.load_model_button = ttk.Button(row, text='모델 로딩', command=self.load_model)
+        ttk.Button(row, text='선택 목록 갱신', command=self.refresh).pack(side='left', padx=(8, 0))
+        self.load_model_button = ttk.Button(row, text='선택 모델 로딩', command=self.load_model)
         self.load_model_button.pack(side='left', padx=(8, 0))
-        loading = ttk.Frame(outer)
-        loading.pack(fill='x', pady=(0, 10))
+        loading = ttk.Frame(load_tab)
+        loading.pack(fill='x', pady=(6, 0))
         self.model_loading_bar = ttk.Progressbar(loading, maximum=100, length=150)
         self.model_loading_bar.pack(side='left', padx=(0, 10))
         ttk.Label(loading, textvariable=self.model_loading_text, wraplength=650).pack(side='left', fill='x', expand=True)
@@ -319,16 +379,25 @@ class App(tk.Tk):
         self.update_catalog_source_text()
         ttk.Label(catalog, textvariable=self.catalog_source_text).pack(anchor='w', pady=8)
         self.hardware_text = tk.StringVar(value='PC 메모리 확인 중…')
-        ttk.Label(catalog, textvariable=self.hardware_text).pack(anchor='w', pady=(0, 6))
+        catalog_navigation = ttk.Frame(catalog)
+        catalog_navigation.pack(fill='x', pady=(0, 6))
+        self.catalog_back_button = ttk.Button(
+            catalog_navigation, text='← 이전 목록', command=self.back_catalog, state='disabled')
+        self.catalog_back_button.pack(side='right', padx=(8, 0))
+        ttk.Label(catalog_navigation, textvariable=self.hardware_text).pack(side='left', fill='x', expand=True)
         holder = ttk.Frame(catalog)
         holder.pack(fill='both', expand=True)
-        self.results = ttk.Treeview(holder, columns=('name', 'fit', 'description'), show='headings', selectmode='browse')
+        self.results = ttk.Treeview(holder, columns=('name', 'fit', 'description', 'install'), show='headings', selectmode='browse')
         self.results.heading('name', text='모델')
         self.results.heading('fit', text='PC 적합도')
         self.results.heading('description', text='설명 / 크기 / 정보')
-        self.results.column('name', width=180, stretch=False)
+        self.results.column('name', width=280, stretch=False)
         self.results.column('fit', width=190, stretch=False)
         self.results.column('description', width=480)
+        self.results.heading('install', text='설치')
+        self.results.column('install', width=110, stretch=False, anchor='center')
+        self.catalog_buttons = {}
+        self.after(150, self.refresh_catalog_buttons)
         scroll = ttk.Scrollbar(holder, command=self.results.yview)
         self.results.configure(yscrollcommand=scroll.set)
         scroll.pack(side='right', fill='y')
@@ -354,18 +423,14 @@ class App(tk.Tk):
         self.progress.pack(fill='x', pady=7)
         ttk.Label(catalog, textvariable=self.progress_text, wraplength=900).pack(anchor='w')
         notebook.bind('<<NotebookTabChanged>>', self.on_main_tab_changed, add='+')
-        self.transcript = ScrolledText(chat, height=5, wrap='word', font=('맑은 고딕', 11), state='disabled', relief='flat', padx=12, pady=12)
-        self.prompt = ScrolledText(chat, height=3, wrap='word', font=('맑은 고딕', 11), undo=True)
-        self.prompt.bind('<Control-Return>', lambda _: self.send())
-        row = ttk.Frame(chat)
-        row.pack(side='bottom', fill='x')
-        ttk.Label(row, text='Ctrl+Enter로 전송 · 모델 변경 시 대화가 초기화됩니다.').pack(side='left')
-        ttk.Button(row, text='새 대화', command=self.clear_chat).pack(side='right')
-        self.send_button = ttk.Button(row, text='보내기', command=self.send)
-        self.send_button.pack(side='right', padx=8)
-        # Reserve the composer before the expanding transcript, even in a short window.
-        self.prompt.pack(side='bottom', fill='x', pady=10)
-        self.transcript.pack(fill='both', expand=True)
+        self.chat_page = chat
+        self.desktop_chat = DesktopChat(self, DATA / 'chats')
+        self.chat_view = ChatView(chat, self.desktop_chat)
+        self.chat_view.pack(fill='both', expand=True)
+        self.transcript = self.chat_view.preview
+        self.prompt = self.chat_view.prompt
+        self.send_button = self.chat_view.send_button
+        self.desktop_chat.refresh_history()
         self.log_view = ScrolledText(logs, state='disabled', wrap='word', font=('맑은 고딕', 10))
         self.log_view.pack(fill='both', expand=True)
 
@@ -373,6 +438,9 @@ class App(tk.Tk):
         self.ui_theme = 'light' if self.ui_theme == 'dark' else 'dark'
         apply_dark_theme(self, self.ui_theme)
         self.theme_button.configure(text='일반모드로 전환' if self.ui_theme == 'dark' else '다크모드로 전환')
+        for view in self.desktop_chat.views:
+            view.update_controls()
+        self.desktop_chat.render()
         self.server_status_label.configure(foreground=('#4ade80' if self.ui_theme == 'dark' else '#15803d') if self.online else '#64748b')
         try:
             DATA.mkdir(exist_ok=True)
@@ -383,6 +451,15 @@ class App(tk.Tk):
         except (OSError, ValueError) as exc:
             messagebox.showerror('테마 저장 실패', str(exc), parent=self)
 
+    def toggle_management_panel(self):
+        self.management_collapsed = not self.management_collapsed
+        if self.management_collapsed:
+            self.management_panel.pack_forget()
+            self.management_toggle.configure(text='▼ 상단 펼치기')
+        else:
+            self.management_panel.pack(fill='x', before=self.model_selection_frame)
+            self.management_toggle.configure(text='▲ 상단 접기')
+
     def change_engine(self, _=None):
         if self.busy - {'refresh', 'bridge'}:
             self.engine_choice.set(ENGINE_LABELS[self.engine])
@@ -392,6 +469,9 @@ class App(tk.Tk):
         if engine == self.engine:
             return
         self.engine = engine
+        self.tag_request += 1
+        self.catalog_parent = None
+        self.catalog_back_button.configure(state='disabled')
         self.client = Client(engine)
         chat_clients[engine] = self.client
         self.process = None
@@ -404,6 +484,9 @@ class App(tk.Tk):
         self.selected.set('')
         self.target.set('Gemma-4-E2B-it-GGUF' if engine == 'lemonade' else 'gemma3:1b')
         self.models.configure(values=[])
+        self.inventory_models.configure(values=[])
+        self.inventory_selected.set('')
+        self.inventory_status.set('설치 목록 확인 중…')
         self.results.delete(*self.results.get_children())
         self.server_frame.configure(text='로컬 서버 · ' + self.client.base_url)
         self.refresh_recommended_models()
@@ -418,7 +501,7 @@ class App(tk.Tk):
         self.catalog_source_text.set(
             '검색 결과는 Lemonade 공식 카탈로그에서 가져옵니다. CPU/GPU와 지원되는 NPU 챗 모델을 모두 검색합니다.'
             if self.engine == 'lemonade' else
-            '검색 결과는 Ollama 공식 라이브러리에서 앱 내부로 가져옵니다. 검색어를 비우면 최신 모델 목록을 조회합니다.')
+            '검색 결과는 Ollama 공식 라이브러리에서 앱 내부로 가져옵니다. 모델군을 검색·선택하면 전체 태그와 크기를 표시합니다. 오른쪽 설치 버튼으로 해당 태그를 설치하세요.')
 
     def refresh_recommended_models(self):
         if not hasattr(self, 'recommended_frame'):
@@ -446,6 +529,11 @@ class App(tk.Tk):
         self.pull()
 
     def on_main_tab_changed(self, _=None):
+        if hasattr(self, 'chat_page'):
+            if self.notebook.select() == str(self.chat_page):
+                self.manager_details.pack_forget()
+            elif not self.manager_details.winfo_manager():
+                self.manager_details.pack(fill='x')
         if (self.notebook.select() == str(getattr(self, 'catalog_tab', ''))
                 and not self.results.get_children() and 'search' not in self.busy):
             self.search()
@@ -1056,6 +1144,93 @@ class App(tk.Tk):
             self.emit(self.resource_panel.update_sample, sample)
             self.monitor_stop.wait(max(0.1, 5 - (time.monotonic() - started)))
 
+    def update_installed_inventory(self, models):
+        names = [item['name'] for item in models]
+        self.inventory_models.configure(values=names)
+        if self.inventory_selected.get() not in names:
+            self.inventory_selected.set(names[0] if names else '')
+        self.inventory_status.set(f'설치된 모델 {len(names)}개 · 조회 전용: 목록에서 골라도 사용할 모델과 메모리 로딩은 바뀌지 않습니다.')
+
+    def refresh_installed_inventory(self):
+        client = self.client
+        self.inventory_status.set('설치 목록 조회 중…')
+
+        def work():
+            try:
+                return client.get('/api/tags').get('models', []), None
+            except Exception as exc:
+                return [], str(exc)
+
+        def done(result):
+            if self.client is not client:
+                return
+            models, error = result
+            if error:
+                self.inventory_status.set('조회 실패 · 서버 연결을 확인하세요: ' + error)
+            else:
+                self.update_installed_inventory(models)
+
+        # Never use refresh/refreshed here: those also synchronize the active
+        # model used by chat. Browsing this tab has its own selection variable.
+        self.job('inventory', work, done)
+
+    def show_installed_models(self):
+        client = self.client
+        window = tk.Toplevel(self)
+        window.title('설치된 모델 · ' + ENGINE_LABELS[self.engine])
+        window.geometry('740x420')
+        window.minsize(540, 300)
+        frame = ttk.Frame(window, padding=14)
+        frame.pack(fill='both', expand=True)
+        ttk.Label(frame, text='설치된 모델 조회 전용 · 행을 눌러도 사용할 모델이나 로딩 상태는 바뀌지 않습니다.',
+                  wraplength=680).pack(anchor='w', pady=(0, 10))
+        table_frame = ttk.Frame(frame)
+        table_frame.pack(fill='both', expand=True)
+        table = ttk.Treeview(table_frame, columns=('name', 'size'), show='headings', selectmode='browse')
+        table.heading('name', text='설치된 모델 이름')
+        table.heading('size', text='파일 크기')
+        table.column('name', width=470, minwidth=250)
+        table.column('size', width=120, minwidth=100, anchor='e', stretch=False)
+        scrollbar = ttk.Scrollbar(table_frame, orient='vertical', command=table.yview)
+        table.configure(yscrollcommand=scrollbar.set)
+        scrollbar.pack(side='right', fill='y')
+        table.pack(side='left', fill='both', expand=True)
+        status = tk.StringVar(window)
+        footer = ttk.Frame(frame)
+        footer.pack(fill='x', pady=(10, 0))
+        ttk.Label(footer, textvariable=status, wraplength=440).pack(side='left', fill='x', expand=True)
+
+        def refresh_list():
+            refresh_button.configure(state='disabled')
+            status.set('설치된 모델 조회 중…')
+            # Capture this window's engine and keep this read separate from
+            # refreshed(), which synchronizes the active model selection.
+            def work():
+                try:
+                    return client.get('/api/tags').get('models', []), None
+                except Exception as exc:
+                    return [], str(exc)
+
+            def done(result):
+                if not window.winfo_exists():
+                    return
+                models, error = result
+                table.delete(*table.get_children())
+                for item in models:
+                    size = item.get('size')
+                    size_text = f'{size / (1024 ** 3):.2f} GB' if isinstance(size, (int, float)) and size > 0 else '정보 없음'
+                    table.insert('', 'end', values=(item['name'], size_text))
+                status.set('조회 실패 · 서버 연결을 확인하세요: ' + error if error else
+                           f'설치된 모델 {len(models)}개' if models else '설치된 모델이 없습니다.')
+                refresh_button.configure(state='normal')
+
+            self.job('inventory:' + str(window), work, done)
+
+        refresh_button = ttk.Button(footer, text='목록 새로고침', command=refresh_list)
+        refresh_button.pack(side='left', padx=8)
+        ttk.Button(footer, text='닫기', command=window.destroy).pack(side='left')
+        refresh_list()
+
     def refresh(self, full=True):
         if 'refresh' in self.busy:
             return
@@ -1094,6 +1269,7 @@ class App(tk.Tk):
 
     def refreshed(self, result):
         version, models = result[:2]
+        self.update_installed_inventory(models)
         running = result[2] if len(result) > 2 else None
         was_online = self.online
         self.online = version is not None
@@ -1647,11 +1823,17 @@ class App(tk.Tk):
 
     def search(self):
         query = self.query.get().strip()
+        self.tag_request += 1
         self.progress_text.set('공식 라이브러리 검색 중…')
         if self.engine == 'lemonade':
             self.job('search', lambda: self.npu_catalog(query), self.show_results)
             return
-        self.job('search', lambda: search_models(query), self.show_results)
+        request = self.tag_request
+        def done(rows):
+            if request == self.tag_request and self.engine == 'ollama':
+                self.catalog_parent = None
+                self.show_results(rows)
+        self.job('search', lambda: search_catalog(query), done)
 
     def open_catalog_site(self):
         webbrowser.open('https://fastflowlm.com/models/' if self.engine == 'lemonade'
@@ -1666,6 +1848,7 @@ class App(tk.Tk):
                 and query.lower() in m['id'].lower()]
 
     def show_results(self, rows):
+        rows = list(rows)
         capacity = hardware_capacity()
         self.hardware_text.set(
             f"PC 기준: CPU {capacity['cpu_threads']}스레드 · "
@@ -1676,28 +1859,109 @@ class App(tk.Tk):
         for name, description in rows:
             fit = model_fit(model_size_gb(description), capacity,
                             npu='FastFlowLM NPU' in description)
+            if self.engine == 'ollama':
+                if 'cloud' in name.split(':')[-1].lower():
+                    fit = 'Cloud · 계정/로그인 필요'
+                elif 'MLX' in description or '-mlx' in name.lower():
+                    fit = 'MLX · Apple Silicon용'
             self.results.insert('', 'end', values=(name, fit, description))
         self.progress_text.set(f'{len(rows)}개 모델을 가져왔습니다.' if rows else '검색 결과가 없습니다. 공식 사이트를 확인하거나 모델 이름을 직접 입력하세요.')
+        can_go_back = self.engine == 'ollama' and (
+            self.catalog_parent is not None or any(':' in name for name, _ in rows))
+        self.catalog_back_button.configure(state='normal' if can_go_back else 'disabled')
+
+    def back_catalog(self):
+        if self.engine != 'ollama':
+            return
+        # Invalidate outstanding tag requests so they cannot reopen a child list.
+        self.tag_request += 1
+        if self.catalog_parent is None:
+            # An exact model search opens tags directly. Its parent is the
+            # unexpanded family search, even when there is no saved previous view.
+            family = self.query.get().strip().split(':', 1)[0]
+            request = self.tag_request
+            self.progress_text.set('상위 모델 목록 조회 중…')
+            def done(rows):
+                if request == self.tag_request and self.engine == 'ollama':
+                    self.query.set(family)
+                    self.show_results(rows)
+            self.job(f'catalog-parent-{request}', lambda: search_models(family), done)
+            return
+        parent = self.catalog_parent
+        self.catalog_parent = None
+        self.catalog_restoring = True
+        self.query.set(parent['query'])
+        self.show_results(parent['rows'])
+        children = self.results.get_children()
+        for item in children:
+            if self.results.item(item, 'values')[0] == parent['selected']:
+                self.results.selection_set(item)
+                self.results.focus(item)
+                break
+        self.results.yview_moveto(parent['scroll'])
+        self.target.set(parent['target'])
+        self.tags.configure(values=parent['tags'])
+        self.tags.set(parent['tag'])
+        self.after_idle(lambda: setattr(self, 'catalog_restoring', False))
+
+    def refresh_catalog_buttons(self):
+        visible = set()
+        for item in self.results.get_children():
+            box = self.results.bbox(item, 'install')
+            if not box:
+                continue
+            visible.add(item)
+            if item not in self.catalog_buttons:
+                name = self.results.item(item, 'values')[0]
+                label = '태그 보기' if self.engine == 'ollama' and ':' not in name else '설치'
+                self.catalog_buttons[item] = ttk.Button(
+                    self.results, text=label,
+                    command=lambda row=item: self.install_catalog_row(row))
+            x, y, width, height = box
+            self.catalog_buttons[item].place(x=x + 2, y=y, width=width - 4, height=height)
+        for item in list(self.catalog_buttons):
+            if item not in visible:
+                self.catalog_buttons.pop(item).destroy()
+        self.after(150, self.refresh_catalog_buttons)
+
+    def install_catalog_row(self, item):
+        self.results.selection_set(item)
+        self.results.focus(item)
+        self.install_catalog_model()
 
     def pick_result(self, _=None):
+        if self.catalog_restoring:
+            return
         selection = self.results.selection()
         if not selection:
             return
         name, _, description = self.results.item(selection[0], 'values')[:3]
-        self.target.set(name if self.engine == 'lemonade' else name + ':latest')
-        self.tags.set('latest')
-        self.tags.configure(values=['latest'])
-        if self.engine == 'lemonade':
-            kind = 'FastFlowLM NPU' if 'FastFlowLM NPU' in description else 'Lemonade CPU/GPU'
-            self.progress_text.set(kind + ' 모델입니다. 모델 설치 버튼을 누르세요.')
+        self.target.set(name if self.engine == 'lemonade' or ':' in name else name + ':latest')
+        tag = name.split(':', 1)[1] if ':' in name else 'latest'
+        self.tags.configure(values=[tag])
+        self.tags.set(tag)
+        if self.engine == 'lemonade' or ':' in name:
             return
+        self.load_catalog_tags(name)
+
+    def load_catalog_tags(self, name):
+        selection = self.results.selection()
+        parent = dict(
+            rows=[(values[0], values[2]) for item in self.results.get_children()
+                  for values in [self.results.item(item, 'values')]],
+            query=self.query.get(), selected=(self.results.item(selection[0], 'values')[0]
+                                             if selection else name),
+            scroll=self.results.yview()[0], target=self.target.get(),
+            tags=self.tags.cget('values'), tag=self.tags.get())
         self.tag_request += 1
         request = self.tag_request
-        def done(values):
-            if request == self.tag_request:
-                self.tags.configure(values=values or ['latest'])
-                self.progress_text.set('태그별 크기는 공식 사이트에서 확인하세요. 큰 모델은 많은 디스크 공간과 메모리가 필요합니다.')
-        self.job(f'tags-{request}', lambda: fetch_tags(name), done)
+        self.progress_text.set(name + ' 전체 태그와 크기 조회 중…')
+        def done(rows):
+            if request == self.tag_request and self.engine == 'ollama':
+                self.catalog_parent = parent
+                self.show_results(rows)
+                self.tags.configure(values=[model.split(':', 1)[1] for model, _ in rows])
+        self.job(f'tags-{request}', lambda: fetch_tag_models(name), done)
 
     def pick_tag(self, _=None):
         self.target.set(self.target.get().split(':')[0] + ':' + self.tags.get())
@@ -1714,10 +1978,13 @@ class App(tk.Tk):
         if not result:
             return
         name = result[0]
-        target = name if self.engine == 'lemonade' else name + ':latest'
-        self.target.set(target)
-        self.tags.set('latest')
-        self.tags.configure(values=['latest'])
+        if self.engine == 'ollama' and ':' not in name:
+            self.load_catalog_tags(name)
+            return
+        self.target.set(name)
+        tag = name.split(':', 1)[1] if ':' in name else 'latest'
+        self.tags.set(tag)
+        self.tags.configure(values=[tag])
         self.progress_text.set(name + ' 설치를 시작합니다.')
         self.pull()
 
@@ -1736,7 +2003,7 @@ class App(tk.Tk):
         result = self.selected_catalog_result()
         if not result:
             return
-        name, fit, description = result
+        name, fit, description = result[:3]
         window = tk.Toplevel(self)
         window.title(name + ' · 전체 설명')
         window.geometry('780x540')
@@ -1750,7 +2017,8 @@ class App(tk.Tk):
         body.insert('1.0', f'PC 적합도: {fit}\n\n' + (description or '설명이 없습니다.'))
         body.configure(state='disabled')
         current = self.target.get()
-        target = tk.StringVar(window, value=current if current.split(':')[0] == name else name + ':latest')
+        target = tk.StringVar(window, value=(name if ':' in name or self.engine == 'lemonade' else
+                   current if current.split(':')[0] == name else name + ':latest'))
         row = ttk.Frame(frame)
         row.pack(fill='x', pady=(12, 0))
         ttk.Label(row, text='모델:태그').pack(side='left', padx=(0, 6))
@@ -1853,6 +2121,10 @@ class App(tk.Tk):
             self.clear_chat()
 
     def clear_chat(self):
+        if isinstance(self.__dict__.get('desktop_chat'), DesktopChat):
+            self.desktop_chat.new()
+            self.desktop_chat.model_label.set(self.selected.get())
+            return
         if 'chat' in self.busy:
             return
         self.history = []
@@ -1866,8 +2138,7 @@ class App(tk.Tk):
             self.model_loading_timer = None
         self.model_loading = (owner, model, time.monotonic())
         self.model_loading_bar.stop()
-        self.model_loading_bar.configure(mode='indeterminate', value=0)
-        self.model_loading_bar.start(12)
+        self.model_loading_bar.configure(mode='determinate', maximum=100, value=0)
         self.tick_model_loading()
 
     def tick_model_loading(self):
@@ -1875,9 +2146,13 @@ class App(tk.Tk):
         if self.model_loading is None or self.closed:
             return
         _, model, started = self.model_loading
-        elapsed = int(time.monotonic() - started)
-        self.model_loading_text.set(f'{model} · 모델 로딩 / 응답 준비 중… {elapsed}초')
-        self.model_loading_timer = self.after(1000, self.tick_model_loading)
+        elapsed = max(0, time.monotonic() - started)
+        # The preload API only acknowledges completion, without byte/layer
+        # progress. Keep the estimate below completion until that reply arrives.
+        progress = min(95, int(95 * elapsed / (elapsed + 15)))
+        self.model_loading_bar.configure(value=progress)
+        self.model_loading_text.set(f'{model} · 모델 로딩 / 응답 준비 중… 예상 {progress}% · {int(elapsed)}초')
+        self.model_loading_timer = self.after(200, self.tick_model_loading)
 
     def finish_model_loading(self, owner, success):
         if self.model_loading is None or self.model_loading[0] != owner:
@@ -1889,10 +2164,12 @@ class App(tk.Tk):
             self.model_loading_timer = None
         self.model_loading_bar.stop()
         self.model_loading_bar.configure(mode='determinate', value=100 if success else 0)
-        state = '모델 준비 완료' if success else '모델 로딩 / 응답 준비 실패'
+        state = '모델 준비 완료 · 100%' if success else '모델 로딩 / 응답 준비 실패'
         self.model_loading_text.set(f'{model} · {state} · {time.monotonic() - started:.1f}초')
 
     def send(self):
+        if isinstance(self.__dict__.get('desktop_chat'), DesktopChat):
+            return self.desktop_chat.send()
         if 'server' in self.busy:
             messagebox.showinfo('모델 준비 중', '서버와 기본 모델 준비가 끝난 뒤 대화를 시작하세요.')
             return 'break'
@@ -2010,7 +2287,26 @@ class App(tk.Tk):
             messagebox.showerror('트레이 설정 실패', str(exc), parent=self)
             return False
 
+    def toggle_maximize(self):
+        self.leave_fullscreen()
+        if sys.platform == 'win32':
+            self.state('normal' if self.state() == 'zoomed' else 'zoomed')
+        else:
+            self.attributes('-zoomed', not self.attributes('-zoomed'))
+
+    def toggle_fullscreen(self, event=None):
+        self.fullscreen = not self.fullscreen
+        self.attributes('-fullscreen', self.fullscreen)
+        self.fullscreen_button.configure(text='전체화면 해제 (F11)' if self.fullscreen else '전체화면 (F11)')
+        return 'break'
+
+    def leave_fullscreen(self, event=None):
+        if self.fullscreen:
+            self.toggle_fullscreen()
+            return 'break'
+
     def show_window(self):
+        self.leave_fullscreen()
         self.deiconify()
         self.state('normal')
         self.lift()
