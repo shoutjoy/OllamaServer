@@ -9,6 +9,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.error
 import tkinter as tk
 import webbrowser
 from pathlib import Path
@@ -1151,13 +1152,37 @@ class App(tk.Tk):
             self.inventory_selected.set(names[0] if names else '')
         self.inventory_status.set(f'설치된 모델 {len(names)}개 · 조회 전용: 목록에서 골라도 사용할 모델과 메모리 로딩은 바뀌지 않습니다.')
 
+    def installed_models_with_connection(self, client, settings):
+        try:
+            return client.get('/api/tags').get('models', [])
+        except (urllib.error.URLError, ConnectionRefusedError) as exc:
+            reason = getattr(exc, 'reason', exc)
+            if not isinstance(reason, ConnectionRefusedError):
+                raise
+        # An explicit inventory request may start the engine, but must never
+        # select, download, or preload a model (including Lemonade FLM models).
+        if self.client is not client:
+            raise RuntimeError('실행 엔진이 변경되었습니다. 목록을 다시 조회하세요.')
+        if 'server' in self.busy:
+            raise RuntimeError('서버 연결 작업 중입니다. 잠시 후 목록을 다시 조회하세요.')
+        exe = find_lemonade() if client.engine == 'lemonade' else find_ollama()
+        if not exe:
+            raise RuntimeError('AI 엔진이 설치되어 있지 않습니다. 엔진 설치 후 다시 조회하세요.')
+        self.emit(self.inventory_status.set, '서버 시작 및 연결 중… · 모델은 로딩하지 않습니다.')
+        if client.engine == 'lemonade':
+            self.start_npu_server_worker(exe, settings, prepare_model=False)
+        else:
+            self.start_server_worker(exe, settings)
+        return client.get('/api/tags').get('models', [])
+
     def refresh_installed_inventory(self):
         client = self.client
+        settings = dict(getattr(self, 'performance', {}))
         self.inventory_status.set('설치 목록 조회 중…')
 
         def work():
             try:
-                return client.get('/api/tags').get('models', []), None
+                return App.installed_models_with_connection(self, client, settings), None
             except Exception as exc:
                 return [], str(exc)
 
@@ -1166,7 +1191,7 @@ class App(tk.Tk):
                 return
             models, error = result
             if error:
-                self.inventory_status.set('조회 실패 · 서버 연결을 확인하세요: ' + error)
+                self.inventory_status.set('조회 실패 · 서버 시작/설치 상태를 확인하세요: ' + error)
             else:
                 self.update_installed_inventory(models)
 
@@ -1176,6 +1201,7 @@ class App(tk.Tk):
 
     def show_installed_models(self):
         client = self.client
+        settings = dict(getattr(self, 'performance', {}))
         window = tk.Toplevel(self)
         window.title('설치된 모델 · ' + ENGINE_LABELS[self.engine])
         window.geometry('740x420')
@@ -1207,7 +1233,7 @@ class App(tk.Tk):
             # refreshed(), which synchronizes the active model selection.
             def work():
                 try:
-                    return client.get('/api/tags').get('models', []), None
+                    return App.installed_models_with_connection(self, client, settings), None
                 except Exception as exc:
                     return [], str(exc)
 
